@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>EigeneAPI UI - Nur Azreik</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+  <h1>EigeneAPI UI</h1>
+  <p class="hint">API must be running on <code>http://127.0.0.1:5000</code></p>
+
+  <div class="card">
+    <h2>Parse HS_SITE (only hex)</h2>
+    <form method="post" action="/parse-site">
+      <label for="hs_site">HS_SITE hex string</label>
+      <textarea id="hs_site" name="hs_site" rows="6" placeholder="0001020B...">{{ hs_site_value or "" }}</textarea>
+      <button type="submit">Parse</button>
+    </form>
+
+    {% if error_site %}
+      <div class="err">{{ error_site }}</div>
+    {% endif %}
+
+    {% if result_site %}
+      <h3>Result</h3>
+      <pre>{{ result_site }}</pre>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h2>Resolve Prefix</h2>
+    <form method="post" action="/resolve-prefix">
+      <label for="prefix">Prefix</label>
+      <input id="prefix" name="prefix" placeholder="21.11125" value="{{ prefix_value or "" }}">
+      <button type="submit">Resolve</button>
+    </form>
+
+    {% if error_prefix %}
+      <div class="err">{{ error_prefix }}</div>
+    {% endif %}
+
+    {% if result_prefix %}
+      <h3>Result</h3>
+      <pre>{{ result_prefix }}</pre>
+    {% endif %}
+  </div>
+
+</body>
+</html>

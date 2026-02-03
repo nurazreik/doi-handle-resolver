@@ -1,0 +1,211 @@
+openapi: 3.0.3
+info:
+  title: EigeneAPI
+  version: 1.0.0
+  description: "Authentifizierung: keine (public)."
+  contact:
+    name: Nur Azreik
+    email: nur.azreik@stud.uni-goettingen.de
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+servers:
+  - url: 'http://127.0.0.1:5000'
+paths:
+  /siteinfostring:
+    post:
+      summary: Parse HS_SITE hex string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - hs_site
+              properties:
+                hs_site:
+                  type: string
+      responses:
+        '200':
+          description: Parsed HS_SITE data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HSSiteParsed'
+        '400':
+          description: Invalid request / invalid HS_SITE string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  '/{prefix}':
+    get:
+      summary: Resolve prefix
+      parameters:
+        - in: path
+          name: prefix
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Found HS_SITE entries for the prefix
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrefixResolveResponse'
+              examples:
+                example:
+                  value:
+                    hs_serv:
+                      chain: []
+                      followed: false
+                      hops: 0
+                    prefix: '21.11125'
+                    results:
+                      - attribute:
+                          desc: ''
+                        instanztyp: Mirror
+                        ip_adressen:
+                          ipv4:
+                            - 148.187.149.210
+                          ipv6: []
+                        ports:
+                          - port: 2641
+                            protokoll: TCP
+                          - port: 8000
+                            protokoll: HTTP
+                        protokollversionsnummer: '2.11'
+        '404':
+          description: Prefix not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "400":
+          description: No HS_SITE entries found (even after HS_SERV redirect following).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error, hs_serv]
+                properties:
+                  error:
+                    type: string
+                  hs_serv:
+                    $ref: "#/components/schemas/HSServInfo"
+        "508":
+          description: Too many HS_SERV redirects or redirect loop detected.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+security: []
+components:
+  schemas:
+    PrefixResolveResponse:
+      type: object
+      required:
+        - prefix
+        - results
+        - hs_serv
+      properties:
+        prefix:
+          type: string
+          example: '21.11125'
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/HSSiteParsed'
+        hs_serv:
+          $ref: '#/components/schemas/HSServInfo'
+    HSSiteParsed:
+      type: object
+      required:
+        - attribute
+        - instanztyp
+        - ip_adressen
+        - ports
+        - protokollversionsnummer
+      properties:
+        attribute:
+          type: object
+          additionalProperties:
+            type: string
+          example:
+            desc: ''
+        instanztyp:
+          type: string
+          enum:
+            - Mirror
+            - Primary
+            - Multiprimary
+          example: Mirror
+        ip_adressen:
+          $ref: '#/components/schemas/IPAddresses'
+        ports:
+          type: array
+          items:
+            $ref: '#/components/schemas/Port'
+        protokollversionsnummer:
+          type: string
+          example: '2.11'
+    HSServInfo:
+      type: object
+      required:
+        - followed
+        - hops
+      properties:
+        chain:
+          type: array
+          items:
+            type: string
+          example: []
+        followed:
+          type: boolean
+          example: false
+        hops:
+          type: integer
+          format: int32
+          example: 0
+    IPAddresses:
+      type: object
+      required:
+        - ipv4
+        - ipv6
+      properties:
+        ipv4:
+          type: array
+          items:
+            type: string
+            format: ipv4
+          example:
+            - 148.187.149.210
+        ipv6:
+          type: array
+          items:
+            type: string
+            format: ipv6
+          example: []
+    Port:
+      type: object
+      required:
+        - port
+        - protokoll
+      properties:
+        port:
+          type: integer
+          format: int32
+          example: 2641
+        protokoll:
+          type: string
+          example: TCP
+    ErrorResponse:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: string
+          example: Prefix not found
