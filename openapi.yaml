@@ -59,7 +59,6 @@ paths:
                 example:
                   value:
                     hs_serv:
-                      chain: []
                       followed: false
                       hops: 0
                     prefix: '21.11125'
@@ -157,11 +156,6 @@ components:
         - followed
         - hops
       properties:
-        chain:
-          type: array
-          items:
-            type: string
-          example: []
         followed:
           type: boolean
           example: false

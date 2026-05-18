@@ -1,13 +1,23 @@
+import os
+import logging
+import base64
+
 import requests
 from flask import Flask, request, jsonify
-from Aufgabe1 import parse_hs_site
-import base64
+from handle_parser import parse_hs_site
 
 app = Flask(__name__)
 
-# Aufgabe 2
+# Task 2
 @app.route("/siteinfostring", methods=["POST"])
-def siteinfostring():
+def site_info_string():
+    """
+    Endpoint to parse an HS_SITE hex string into a JSON response.
+    
+    Returns:
+        tuple: A JSON response with the parsed HS_SITE data or an error message,
+               along with the corresponding HTTP status code.
+    """
     if not request.is_json:
         return jsonify({"error": "Request must be JSON with field 'hs_site' (HS_SITE hex string)."}), 400
 
@@ -23,26 +33,38 @@ def siteinfostring():
 
     try:
         result = parse_hs_site(hs_site_data_string)
-    except Exception:
+    except Exception as e:
+        logging.warning("Failed to parse HS_SITE: %s", e)
         return jsonify({"error": "Invalid HS_SITE data string."}), 400
 
     return jsonify(result), 200
 
 
-# Aufgabe 3 + 4
+# Task 3 + 4
 @app.route("/<prefix>", methods=["GET"])
-def prefixInfo(prefix):
+def prefix_info(prefix):
+    """
+    Endpoint to resolve a DOI prefix, recursively following HS_SERV redirects
+    until an HS_SITE is found or a loop/limit is reached.
+    
+    Args:
+        prefix (str): The DOI prefix to resolve.
+        
+    Returns:
+        tuple: A JSON response containing the resolved HS_SITE results and routing info,
+               along with the corresponding HTTP status code.
+    """
     visited = set()
-    numberOf = 0
-    currentPrefix = prefix
-    visited.add(currentPrefix)
+    number_of_hops = 0
+    current_prefix = prefix
+    visited.add(current_prefix)
 
     while True:
-        handleUrl = f"https://hdl.handle.net/api/handles/{currentPrefix}"
-        r = requests.get(handleUrl)
+        handle_url = f"https://hdl.handle.net/api/handles/{current_prefix}"
+        r = requests.get(handle_url, timeout=10)
 
         if r.status_code != 200:
-            return jsonify({"error": f"Prefix {currentPrefix} not found"}), 404
+            return jsonify({"error": f"Prefix {current_prefix} not found"}), 404
 
         data = r.json()
         results = []
@@ -63,29 +85,43 @@ def prefixInfo(prefix):
 
         if results:
             resp = {"results": results}
-            resp["prefix"] = currentPrefix
-            resp["hs_serv"] = {"followed": numberOf > 0, "hops": numberOf}
+            resp["prefix"] = current_prefix
+            resp["hs_serv"] = {"followed": number_of_hops > 0, "hops": number_of_hops}
 
             return jsonify(resp), 200
 
-        nextPrefix, numberOf = prefixResolve(handleUrl, data, visited, numberOf)
+        next_prefix, number_of_hops = prefix_resolve(handle_url, data, visited, number_of_hops)
 
-        if isinstance(nextPrefix, dict):
-            nextPrefix["hs_serv"] = {"followed": numberOf > 0, "hops": numberOf}
-            return jsonify(nextPrefix), 400
+        if isinstance(next_prefix, dict):
+            next_prefix["hs_serv"] = {"followed": number_of_hops > 0, "hops": number_of_hops}
+            return jsonify(next_prefix), 400
 
         
-        if numberOf > 20:
+        if number_of_hops > 20:
             return jsonify({
                 "error": "too many hops",
-                "hs_serv": {"followed": numberOf > 0, "hops": numberOf}
+                "hs_serv": {"followed": number_of_hops > 0, "hops": number_of_hops}
                 }), 508
 
-        currentPrefix = nextPrefix
+        current_prefix = next_prefix
 
 
-# Aufgabe 4
-def prefixResolve(handleUrl, data, visited, numberOf):
+# Task 4
+def prefix_resolve(handle_url, data, visited, number_of_hops):
+    """
+    Helper function to process HS_SERV entries and determine the next prefix.
+    It tracks visited prefixes to detect loops.
+    
+    Args:
+        handle_url (str): The URL of the current handle.
+        data (dict): The JSON data from the handle API.
+        visited (set): A set of previously visited prefixes.
+        number_of_hops (int): The current number of hops taken.
+        
+    Returns:
+        tuple: A tuple containing the next prefix (str) or error dict,
+               and the updated number of hops (int).
+    """
     values = data.get("values", [])
 
     for entry in values:
@@ -94,19 +130,19 @@ def prefixResolve(handleUrl, data, visited, numberOf):
             if not temp:
                 continue
 
-            nextPrefix = temp.split("/")[-1].strip()
+            next_prefix = temp.split("/")[-1].strip()
 
-            if nextPrefix in visited:
-                return {"error": "loop"}, numberOf
+            if next_prefix in visited:
+                return {"error": "loop"}, number_of_hops
 
-            visited.add(nextPrefix)
-            numberOf += 1
+            visited.add(next_prefix)
+            number_of_hops += 1
 
-            return nextPrefix, numberOf
+            return next_prefix, number_of_hops
 
-    return {"error": "No HS_SITE entries found"}, numberOf
+    return {"error": "No HS_SITE entries found"}, number_of_hops
 
 
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run(host="0.0.0.0", port=5000, debug=os.getenv("FLASK_DEBUG", "false").lower() == "true")

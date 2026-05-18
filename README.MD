@@ -1,115 +1,202 @@
-# EigeneAPI - Digital Object Identifier (DOI) Resolution Service
+# DOI Handle Resolver
 
-This project implements a custom API for resolving and parsing Digital Object Identifier (DOI) records, specifically focusing on `HS_SITE` and `HS_SERV` data types within the Handle System. It includes a core API built with Flask, a parsing module for binary Handle data, and a separate user interface for easy interaction.
+> A REST API for resolving Digital Object Identifier (DOI) prefixes and parsing binary Handle System records into structured JSON.
+
+[![Python](https://img.shields.io/badge/Python-3.8+-3776AB?logo=python&logoColor=white)](https://python.org)
+[![Flask](https://img.shields.io/badge/Flask-3.1-000000?logo=flask)](https://flask.palletsprojects.com)
+[![Docker](https://img.shields.io/badge/Docker-Ready-2496ED?logo=docker&logoColor=white)](https://docker.com)
+[![OpenAPI](https://img.shields.io/badge/OpenAPI-3.0.3-85EA2D?logo=swagger)](openapi.yaml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
+---
+
+## What It Does
+
+The [Handle System](https://www.dona.net/handle-system) is the backbone of DOI resolution — every time you click a `doi.org` link, it routes through this protocol. This project exposes a clean REST API that:
+
+1. **Parses `HS_SITE` binary records** — Decodes raw hexadecimal Handle data into structured JSON (protocol version, server IPs, ports, attributes)
+2. **Resolves DOI prefixes** — Queries `hdl.handle.net`, follows `HS_SERV` redirect chains recursively, and returns the final service configuration
+3. **Detects loops & limits hops** — Prevents infinite redirect chains with visited-set tracking and a configurable hop limit
+
+---
+
+## Quick Start
+
+### Option A: Python
+
+```bash
+# Clone & install
+git clone https://github.com/nurazreik/doi-handle-resolver.git
+cd doi-handle-resolver
+pip install -r requirements.txt
+
+# Start the API (port 5000)
+python app.py
+
+# Start the UI in a new terminal (port 5001)
+cd ui
+python app_ui.py
+```
+
+### Option B: Docker Compose
+
+```bash
+docker-compose up --build
+```
+
+| Service | URL |
+|---------|-----|
+| API | http://localhost:5000 |
+| Web UI | http://localhost:5001 |
+
+---
+
+## API Reference
+
+Full specification available in [`openapi.yaml`](openapi.yaml) — import it directly into Swagger UI or Postman.
+
+### `POST /siteinfostring`
+
+Parse a raw HS_SITE hex string into structured JSON.
+
+```bash
+curl -X POST http://localhost:5000/siteinfostring \
+  -H "Content-Type: application/json" \
+  -d '{"hs_site": "0001020B..."}'
+```
+
+<details>
+<summary><strong>Example Response</strong></summary>
+
+```json
+{
+  "protokollversionsnummer": "2.11",
+  "instanztyp": "Primary",
+  "ip_adressen": {
+    "ipv4": ["148.187.149.210"],
+    "ipv6": []
+  },
+  "attribute": {
+    "desc": ""
+  },
+  "ports": [
+    { "protokoll": "TCP", "port": 2641 },
+    { "protokoll": "HTTP", "port": 8000 }
+  ]
+}
+```
+
+</details>
+
+### `GET /<prefix>`
+
+Resolve a DOI prefix by following the Handle System chain.
+
+```bash
+curl http://localhost:5000/21.11125
+```
+
+<details>
+<summary><strong>Example Response</strong></summary>
+
+```json
+{
+  "prefix": "21.11125",
+  "results": [
+    {
+      "protokollversionsnummer": "2.11",
+      "instanztyp": "Mirror",
+      "ip_adressen": {
+        "ipv4": ["148.187.149.210"],
+        "ipv6": []
+      },
+      "ports": [
+        { "protokoll": "TCP", "port": 2641 },
+        { "protokoll": "HTTP", "port": 8000 }
+      ]
+    }
+  ],
+  "hs_serv": {
+    "followed": false,
+    "hops": 0
+  }
+}
+```
+
+</details>
+
+---
+
+## Architecture
+
+```
+┌─────────────┐       ┌──────────────────┐       ┌──────────────────┐
+│   Web UI    │──────▶│   Flask API      │──────▶│  hdl.handle.net  │
+│  (port 5001)│       │  (port 5000)     │       │  (external)      │
+└─────────────┘       └──────┬───────────┘       └──────────────────┘
+                             │
+                      ┌──────▼───────────┐
+                      │  handle_parser   │
+                      │  (binary parser) │
+                      └──────────────────┘
+```
+
+| Component | File | Responsibility |
+|-----------|------|----------------|
+| **API Server** | `app.py` | REST endpoints, prefix resolution with recursive HS_SERV following |
+| **Binary Parser** | `handle_parser.py` | Low-level `struct` unpacking of HS_SITE binary format |
+| **Web UI** | `ui/app_ui.py` | Form-based frontend for interactive use |
+| **API Spec** | `openapi.yaml` | OpenAPI 3.0.3 documentation |
+
+---
 
 ## Project Structure
 
-The project is organized as follows:
-
-```text
-EigeneAPI/
-├── app.py              # Main API application (Flask) handling endpoints
-├── Aufgabe1.py         # Core logic for parsing HS_SITE binary data
-├── openapi.yaml        # OpenAPI 3.0.3 documentation for the API
-├── README.MD           # Project documentation
-├── LICENSE             # MIT License file
-├── requirements.txt    # Python dependencies
-└── ui/                 # Separate UI Application
-    ├── app_ui.py       # Flask app serving the frontend
+```
+doi-handle-resolver/
+├── app.py                # REST API — endpoints & prefix resolution logic
+├── handle_parser.py      # Binary HS_SITE parser (struct-based)
+├── openapi.yaml          # OpenAPI 3.0.3 specification
+├── requirements.txt      # Pinned Python dependencies
+├── Dockerfile            # API container image
+├── docker-compose.yml    # Multi-service orchestration
+├── LICENSE               # MIT License
+└── ui/
+    ├── app_ui.py         # UI Flask server
+    ├── Dockerfile        # UI container image
     ├── static/
-    │   └── style.css   # CSS styles for the UI
+    │   └── style.css
     └── templates/
-        └── index.html  # HTML template for the UI
-
+        └── index.html
 ```
 
-## Prerequisites
+---
 
-* Python 3.8+
-* `pip` (Python Package Manager)
+## Technical Highlights
 
-## Installation
+- **Binary protocol parsing** — Decodes Handle System wire format using Python's `struct` module with big-endian byte order, extracting variable-length fields (attributes, public keys, interfaces) via offset tracking
+- **Recursive resolution** — Follows `HS_SERV` redirects with loop detection (visited-set) and a 20-hop safety limit, returning the full hop count
+- **Dual-stack IP support** — Correctly identifies IPv4-mapped IPv6 addresses (`::ffff:x.x.x.x`) and pure IPv6 from the 16-byte address field
+- **Containerized deployment** — Docker Compose with internal bridge networking; UI discovers the API via `API_BASE_URL` environment variable
+- **OpenAPI documented** — Complete schema definitions with examples for all endpoints and error responses
 
-1. **Unzip the project:**
-Extract the `EigeneAPI.zip` file to your desired location.
-2. **Install dependencies:**
-Navigate to the root directory `EigeneAPI/` and run:
-```bash
-pip install -r requirements.txt
+---
 
-```
+## Built With
 
+| Tool | Purpose |
+|------|---------|
+| [Flask](https://flask.palletsprojects.com/) | Web framework for REST API & UI |
+| [Requests](https://docs.python-requests.org/) | HTTP client for Handle System queries |
+| [Docker](https://www.docker.com/) | Containerization & multi-service deployment |
+| [OpenAPI 3.0](https://www.openapis.org/) | API specification & documentation |
 
-*(Note: If you haven't created the requirements file yet, the primary libraries needed are `Flask` and `requests`)*
-
-## Usage
-
-You need to run two separate processes: one for the API backend and one for the UI frontend.
-
-### 1. Start the API Backend
-
-Open a terminal in the `EigeneAPI/` directory and run:
-
-```bash
-python app.py
-
-```
-
-* The API will start at `http://127.0.0.1:5000`.
-* It provides the core resolution logic (`/siteinfostring` and `/<prefix>`).
-
-### 2. Start the User Interface
-
-Open a **new** terminal window, navigate to the `EigeneAPI/ui/` directory, and run:
-
-```bash
-python app_ui.py
-
-```
-
-* The UI will start at `http://127.0.0.1:5001`.
-* Open this URL in your web browser to use the graphical interface.
-
-## Features
-
-### Part I: HS_SITE Parsing
-
-* **Endpoint:** `POST /siteinfostring`
-* **Functionality:** Accepts a raw hexadecimal string of an `HS_SITE` value and parses it into a readable JSON format.
-* **Extracts:**
-* Protocol Version
-* Instance Type (Primary, Mirror, Multiprimary)
-* IP Addresses (IPv4 & IPv6)
-* Public Keys & Attributes
-* Service Interfaces (Ports & Protocols)
-
-
-
-### Part II: Prefix Resolution & Recursion
-
-* **Endpoint:** `GET /<prefix>`
-* **Functionality:** Resolves a DOI prefix (e.g., `21.11125`) by querying `hdl.handle.net`.
-* **Logic:**
-* Fetches the handle record.
-* Filters for `HS_SITE` values and parses them using the logic from Part I.
-* **Recursion:** If an `HS_SERV` value is found (indicating a redirect), it recursively follows the reference until an `HS_SITE` record is found or a loop is detected.
-* Returns the final service information and the number of hops taken.
-
-
-
-### Part III: Documentation & UI
-
-* **OpenAPI Spec:** A full `openapi.yaml` file is included for import into tools like Swagger UI or Postman.
-* **Web UI:** A clean, form-based interface allows users to:
-* Paste hex strings for instant parsing.
-* Enter prefixes to see full resolution details.
-* View formatted JSON results and error messages.
-
-
+---
 
 ## License
 
-This project is licensed under the MIT License - see the `LICENSE` file for details.
+This project is licensed under the [MIT License](LICENSE).
+
+---
 
 **Author:** Nur Azreik
-**Course:** Anwendung und Implementierung von WebAPIs (WS25/26) (B.Inf.1803, 5C)

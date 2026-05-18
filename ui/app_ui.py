@@ -1,19 +1,42 @@
+import os
 from flask import Flask, render_template, request
 import requests
 import json
 
-API_BASE = "http://127.0.0.1:5000"
+API_BASE = os.getenv("API_BASE_URL", "http://127.0.0.1:5000")
 app = Flask(__name__)
 
 def pretty(obj):
+    """
+    Formats a dictionary or object into a pretty-printed JSON string.
+    
+    Args:
+        obj: The object to be formatted.
+        
+    Returns:
+        str: Pretty-printed JSON string.
+    """
     return json.dumps(obj, indent=2, ensure_ascii=False)
 
 @app.route("/", methods=["GET"])
 def index():
+    """
+    Renders the main index page.
+    
+    Returns:
+        str: Rendered HTML template.
+    """
     return render_template("index.html")
 
 @app.route("/parse-site", methods=["POST"])
 def parse_site():
+    """
+    Handles form submission for parsing an HS_SITE hex string.
+    Communicates with the backend API to parse the string.
+    
+    Returns:
+        str: Rendered HTML template with results or an error message.
+    """
     hs_site = (request.form.get("hs_site") or "").strip()
     hs_site = "".join(hs_site.split())
 
@@ -33,6 +56,13 @@ def parse_site():
 
 @app.route("/resolve-prefix", methods=["POST"])
 def resolve_prefix():
+    """
+    Handles form submission for resolving a DOI prefix.
+    Communicates with the backend API to perform the resolution.
+    
+    Returns:
+        str: Rendered HTML template with results or an error message.
+    """
     prefix = (request.form.get("prefix") or "").strip()
 
     if not prefix:
@@ -50,4 +80,4 @@ def resolve_prefix():
     return render_template("index.html", result_prefix=pretty(data), prefix_value=prefix)
 
 if __name__ == "__main__":
-    app.run(host="127.0.0.1", port=5001, debug=True)
+    app.run(host="0.0.0.0", port=5001, debug=os.getenv("FLASK_DEBUG", "false").lower() == "true")
